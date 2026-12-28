@@ -1,0 +1,74 @@
+name: CI-Pipeline-Notification-App
+
+on:
+  push:
+    branches: [feature]
+  pull_request:
+    branches: [main, feature1, feature2]
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      TEST_ENVIRONMENT:
+        description: Test Environment
+        required: false
+        default: functional
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+
+########################################################
+# JOB 1: BUILD, TEST AND SECURITY SCANS
+# Build runs on open PRs too - it is the PR check.
+# Only a closed-but-not-merged PR skips it.
+########################################################
+  build:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action != 'closed' ||
+      github.event.pull_request.merged == true
+    uses: muntaha747/FinTech-Github-Actions-Workflows-Reuseables/.github/workflows/node-build.yaml@main
+    with:
+      sonar-project-key:  muntaha747_fintech-notification-ci-microservice
+      sonar-project-name: FinTech-Notification-CI-MicroService
+    secrets:
+      SONARCLOUD: ${{ secrets.SONARCLOUD }}
+
+########################################################
+# JOB 2: IMAGE BUILD, SCAN AND PUSH DOCKER IMAGE
+# Image push only on feature push, manual run, or merged PR.
+########################################################
+  image-build:
+    needs: build
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.merged == true
+    uses: muntaha747/FinTech-Github-Actions-Workflows-Reuseables/.github/workflows/container-image.yaml@main
+    with:
+      ecr-repo:          fintech-notifications
+      s3-reports-bucket: fintech-cicd-reports-bucket
+      s3-reports-folder: fintech-notification-microservice-cicd
+    secrets:
+      AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
+########################################################
+# JOB 3: CD DEPLOY
+########################################################
+  deploy:
+    needs: image-build
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.merged == true
+    uses: muntaha747/FinTech-Github-Actions-Workflows-Reuseables/.github/workflows/cd-repo-trigger.yaml@main
+    with:
+      cd-repo:          muntaha747/FinTech-Notification-CD-Microservice-Project
+      tag:              ${{ needs.image-build.outputs.tag }}
+      ecr-repo:         fintech-notifications
+      test-environment: ${{ inputs.TEST_ENVIRONMENT || 'functional' }}
+    secrets:
+      GH_PAT: ${{ secrets.GH_PAT }}
