@@ -14,4 +14,4 @@ COPY src ./src
 USER nonroot
 EXPOSE 8080
 # distroless already runs "node", so only the script path is given
-CMD ["src/server.js"]
+ENTRYPOINT ["node", "src/server.js"]
