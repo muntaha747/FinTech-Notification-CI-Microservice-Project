@@ -40,7 +40,7 @@ All `/v1` routes need the `x-api-key` header when `API_KEY` is set. `API_KEY` (m
 ```bash
 curl -X POST localhost:8080/v1/notifications \
   -H 'content-type: application/json' \
-  -H 'x-api-key: change-me' \
+  -H "x-api-key: $API_KEY" \
   -H 'idempotency-key: txn-98431' \
   -d '{
     "userId": "cust-1001",
